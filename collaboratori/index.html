@@ -163,7 +163,7 @@ const CFG={'PENSIONATO':cPens,'PENSIONATO OVER':cPens,
 const pv=(r,n,i)=>i===0?r*n:r*(1-Math.pow(1+i,-n))/i;
 function taeg(r,n,net){let lo=0,hi=1;for(let k=0;k<80;k++){const m=(lo+hi)/2,j=Math.pow(1+m,1/12)-1;if(pv(r,n,j)>net)lo=m;else hi=m}return lo*100}
 function tanDi(r,n,C){let lo=0,hi=60;for(let k=0;k<80;k++){const m=(lo+hi)/2;if(pv(r,n,m/1200)>C)lo=m;else hi=m}return lo}
-function soglia(p,C,eta,n){const big=C>15000?1:0;if(PENS.includes(p)){const e=Math.floor(eta+n/12);for(const s of INPS)if(e<=s[0])return{v:s[1+big],t:`convenzione INPS, ${e} anni a fine piano`};}return{v:USURA[big],t:'soglia d\'usura CQ'}}
+function soglia(p,C,eta,n){const big=C>15000?1:0;if(PENS.includes(p)){const e=Math.floor(eta+n/12);for(const s of INPS)if(e<=s[0])return{v:s[1+big],t:`convenzione INPS, ${e} anni a fine piano`};const z=INPS[INPS.length-1];return{v:z[1+big],t:`convenzione INPS, ${e} anni a fine piano: applicata l'ultima fascia (fino a ${z[0]} anni)`};}return{v:USURA[big],t:'soglia d\'usura CQ'}}
 function look(D,tab,key,di,clamp){const T=D.T[tab],ks=Object.keys(T).map(Number),mn=Math.min(...ks),mx=Math.max(...ks);let k=key;if(k<mn)k=mn;if(k>mx){if(!clamp)return null;k=mx}return (T[k]||[])[di]??null}
 function premi(D,p,eta,anz,n,M,spa){const di=DUR.indexOf(n),out=[];
  for(const [co,vt,ct,dir,cond,dc] of CFG[p]){
@@ -259,13 +259,13 @@ function calcNet(){
  if(!b){no('Nessuna combinazione possibile',`Con un quinto massimo di ${eur(a.Q)} nessuna durata permette di erogare ${eur(a.T)} al cliente restando sotto la soglia. Prova un netto più basso o verifica il quinto.`);$('durt').tBodies[0].innerHTML=R.map(x=>`<tr><td>${x.n} mesi</td><td colspan="7" class="ko">${esc(x.none)}</td></tr>`).join('');return}
  $('ver').className='ver';
  $('ver').innerHTML=`<div class="k">Proposta · tabella ${b.code} ${esc(b.nm)} linea ${b.L} · compagnia ${esc(b.co)}</div><div class="big" style="font-size:clamp(28px,3.6vw,44px);white-space:nowrap">${eur(b.r)} × ${b.n} mesi</div>
- <div class="row"><span>Provvigione<b>${eur(b.comm)}</b></span><span>Netto al cliente<b>${eur(b.net)}</b></span><span>TAN cliente<b>${pf(b.tanC,3)}</b></span><span>TAEG<b>${pf(b.te)}</b></span></div>
+ <div class="row"><span>Provvigione<b>${eur(b.comm)}</b></span><span>Netto al cliente<b>${eur(b.net)}</b></span><span>TAN cliente<b>${pf(b.tanC,3)}</b></span><span>TAEG<b>${pf(b.te,3)}</b></span></div>
  <p>Rata entro il quinto massimo di ${eur(a.Q)}. Provvigione ${pf(b.u)} del montante (massimo della tabella ${pf(b.mx)}). Soglia ${pf(b.S.v,4)} (${esc(b.S.t)})${a.ris?', riserva '+pf(a.ris):''}.${exNote()}</p>`;
  prosp(b,b.r,b.n,b.M);LAST={b,r:b.r,n:b.n,M:b.M,a};$('stampa').disabled=false;
  const lst=premi(D,p,a.eta,a.anz,b.n,b.M,a.spa),koRows=lst.filter(x=>x.ko).map(x=>`<tr><td><b>${esc(x.co)}</b></td><td colspan="6" class="ko">${esc(x.ko)}</td></tr>`).join('');
  const conf=lst.filter(x=>!x.ko).sort((x,y)=>x.tot-y.tot).map(P=>rigaNet(a,b.r,b.n,b.L,b.t,b.nm,b.code.slice(1),b.tan,P));
  $('cmp').tBodies[0].innerHTML=cmpHtml(conf,b.pr.k)+koRows;
- $('durt').tBodies[0].innerHTML=R.map(x=>x.none?`<tr><td>${x.n} mesi</td><td colspan="7" class="ko">${esc(x.none)}</td></tr>`:`<tr class="${x===b?'best':''}"><td><b>${x.n} mesi</b></td><td>${eur(x.r)}</td><td><b>${x.code}</b> ${esc(x.nm)}</td><td>${esc(x.co)}</td><td>${pf(x.tanC,3)}</td><td>${pf(x.u)}</td><td>${eur(x.comm)}</td><td>${pf(x.te)}</td></tr>`).join('');
+ $('durt').tBodies[0].innerHTML=R.map(x=>x.none?`<tr><td>${x.n} mesi</td><td colspan="7" class="ko">${esc(x.none)}</td></tr>`:`<tr class="${x===b?'best':''}"><td><b>${x.n} mesi</b></td><td>${eur(x.r)}</td><td><b>${x.code}</b> ${esc(x.nm)}</td><td>${esc(x.co)}</td><td>${pf(x.tanC,3)}</td><td>${pf(x.u)}</td><td>${eur(x.comm)}</td><td>${pf(x.te,3)}</td></tr>`).join('');
 }
 function calcStd(){
  const p=D.prod[$('prod').value][0],pens=PENS.includes(p);
@@ -280,11 +280,11 @@ function calcStd(){
  if(!b){no('Nessuna tabella possibile','Con questa rata e durata nessuna tabella resta sotto la soglia, nemmeno senza provvigione.');return}
  $('ver').className='ver';
  $('ver').innerHTML=`<div class="k">Tabella da usare · ${esc(b.nm)} linea ${b.L} · compagnia ${esc(b.co)}</div><div class="big">${b.code}</div>
- <div class="row"><span>Provvigione<b>${eur(b.comm)}</b></span><span>Netto al cliente<b>${eur(b.net)}</b></span><span>TAN cliente<b>${pf(b.tanC,3)}</b></span><span>TAEG<b>${pf(b.te)}</b></span></div>
+ <div class="row"><span>Provvigione<b>${eur(b.comm)}</b></span><span>Netto al cliente<b>${eur(b.net)}</b></span><span>TAN cliente<b>${pf(b.tanC,3)}</b></span><span>TAEG<b>${pf(b.te,3)}</b></span></div>
  <p>Provvigione ${pf(b.u)} del montante${b.u<b.mx?', ridotta per restare sotto la soglia':', al massimo della tabella'}. Soglia ${pf(b.S.v,4)} (${esc(b.S.t)})${a.ris?', riserva '+pf(a.ris):''}.${exNote()}</p>`;
  prosp(b,a.r,a.n,M);LAST={b,r:a.r,n:a.n,M,a};$('stampa').disabled=false;
  $('cmp').tBodies[0].innerHTML=cmpHtml(q.conf,b.pr.k)+koRows;
- $('alt').tBodies[0].innerHTML=q.ok.slice(0,12).map(x=>`<tr class="${x===b?'best':''}"><td><b>${x.code}</b> ${esc(x.nm)}</td><td>${esc(x.co)}</td><td>${pf(x.tan,3)}</td><td>${pf(x.tanC,3)}</td><td>${pf(x.u)}</td><td>${eur(x.comm)}</td><td>${eur(x.net)}</td><td>${pf(x.te)}</td></tr>`).join('')+q.res.filter(x=>!x.ok).slice(0,4).map(x=>`<tr><td><b>${x.code}</b> ${esc(x.nm)}</td><td>${esc(x.co)}</td><td>${pf(x.tan,3)}</td><td>${pf(x.tanC,3)}</td><td colspan="4" class="ko">oltre la soglia anche senza provvigione</td></tr>`).join('');
+ $('alt').tBodies[0].innerHTML=q.ok.slice(0,12).map(x=>`<tr class="${x===b?'best':''}"><td><b>${x.code}</b> ${esc(x.nm)}</td><td>${esc(x.co)}</td><td>${pf(x.tan,3)}</td><td>${pf(x.tanC,3)}</td><td>${pf(x.u)}</td><td>${eur(x.comm)}</td><td>${eur(x.net)}</td><td>${pf(x.te,3)}</td></tr>`).join('')+q.res.filter(x=>!x.ok).slice(0,4).map(x=>`<tr><td><b>${x.code}</b> ${esc(x.nm)}</td><td>${esc(x.co)}</td><td>${pf(x.tan,3)}</td><td>${pf(x.tanC,3)}</td><td colspan="4" class="ko">oltre la soglia anche senza provvigione</td></tr>`).join('');
 }
 
 ['prod','rata','dur','eta','anz','spa','ris','over','lis','nett','quinto'].forEach(i=>$(i).addEventListener('input',calc));
