@@ -113,6 +113,7 @@ body.chat-on #chatBtn{display:none}
 <label id="lanz">Anzianità di servizio (anni compiuti)<input id="anz" type="number" inputmode="numeric" min="0" max="45" step="1" value="21"></label>
 <label id="lspa">Datore di lavoro<select id="spa"><option value="0">Non S.p.A.</option><option value="1">S.p.A.</option></select></label>
 <label>Tipo pratica<div class="seg" role="group"><button type="button" id="nuova" aria-pressed="true">Nuova</button><button type="button" id="rinn" aria-pressed="false">Rinnovo</button></div></label>
+<label id="lest" hidden>Importo stimato di estinzione (€)<input id="est" type="number" inputmode="decimal" min="0" step="100" value="0"><span class="hint">Debito residuo da estinguere. Al cliente deve restare almeno il 20% dei costi finanziari</span></label>
 </form>
 <div><div class="ver" id="ver" aria-live="polite"></div>
 <div class="pbar"><input id="rif" maxlength="80" placeholder="Cliente o n. pratica (facoltativo)" aria-label="Riferimento pratica"><button type="button" id="stampa" disabled>Stampa / salva PDF</button></div>
@@ -145,7 +146,7 @@ const P72={'cq privato':'co','cq priv small credit':'cs','cq priv basso rischio'
 const PENS=['PENSIONATO','PENSIONATO OVER'];
 const SPA=['cq privato','cq priv small credit','cq priv basso rischio'];
 const INPS=[[59,10.26,8.02],[64,11.06,8.82],[69,11.86,9.62],[74,12.56,10.32],[79,13.36,11.12]];
-const USURA=[21.7875,16.35],SPESE=316,SP=C=>300+Math.round(C*0.25)/100,DUR=[24,36,48,60,72,84,96,108,120];
+const USURA=[21.7875,16.35],SPESE=316,SP=C=>300+Math.round(C*0.25)/100,BOLLO=C=>Math.round(C*0.25)/100,DUR=[24,36,48,60,72,84,96,108,120];
 const cPens=[['Cardif','car_cqp',null,0],['AXA','axa_cqp',null,50],['Allianz','all_cqp1',null,0],['Bene','ben_tuw',null,0],['Elips Life','eli',null,0],['Net Insurance','net_cqp',null,40],['MetLife','met_cqp',null,50],['CNP Vita','cnp_cqp',null,0]];
 const seg=(k,cd,all)=>{const o=[['Cardif','car_v_'+k,'car_'+cd+'_'+k,60],['AXA','axa_v_'+k,'axa_'+cd+'_'+k,0]];if(all)o.push(all);return o};
 const hdi=t=>['HDI','hdi_v',t,30],ben=t=>['Bene','ben_v',t,0],net=(t,dc)=>['Net Insurance','net_v',t,20,null,dc];
@@ -175,15 +176,24 @@ function premi(D,p,eta,anz,n,M,spa){const di=DUR.indexOf(n),out=[];
   if(ct){if(ct[0]==='@'){const k=ct==='@SPA'?(spa?'B7':'C7'):ct.slice(1);tc=D.D[k][di];tar=' '+k}else tc=look(D,ct,anz,di,true);if(tc==null){out.push({co,ko:'durata fuori tariffa'});continue}}
   const vita=tv*M/1000+dir,imp=ct?(tc*M/1000+(dc||0))*1.125:0;out.push({co:co+tar,k:co,vita,imp,tot:vita+imp})}
  return out}
+// Regola rinnovi: netto erogato - estinzione >= 20% dei costi finanziari.
+// Costi finanziari = montante - netto erogato - provvigione - bollo (imposta sostitutiva).
+const CF=(M,net,comm,C)=>M-net-comm-BOLLO(C);
+function r20(a,M,net,comm,C){const cf=CF(M,net,comm,C),min=0.2*cf,res=net-(a.est||0);return{cf,min,res,est:a.est||0,ok:res>=min-0.005}}
 function riga(a,L,t,nm,num,tan,pr){const {r,n,M,p,eta,ris,rinnovo}=a;
  const Ct=pv(r,n,tan/1200),C=Ct-pr.tot,S=soglia(p,C,eta,n),lim=S.v-ris-0.002,sp=SP(C),mx=MAX[t][rinnovo?1:0];
  const tq=x=>taeg(r,n,C-sp-x*M/100);let u;
  if(C-sp<=0||tq(0)>lim)u=null;else if(tq(mx)<=lim)u=mx;else{let lo=0,hi=mx;for(let k=0;k<50;k++){const m=(lo+hi)/2;if(tq(m)<=lim)lo=m;else hi=m}u=Math.floor(lo*100)/100}
+ let why=u==null?'oltre la soglia anche senza provvigione':null,by=null;
+ if(u!=null)by=u<mx?'soglia':null;
+ if(u!=null&&rinnovo){const cf=CF(M,C-sp,0,C),uR=(C-sp-(a.est||0)-0.2*cf)/M*100;
+  if(uR<0){u=null;why='regola 20% rinnovo non rispettata nemmeno senza provvigione'}
+  else if(uR<u){u=Math.floor(uR*100)/100;by='r20'}}
  const code=t==='top72'?L+'72':L+num,pre=(PREMIO[L][t==='top72'?'top':t]??PREMIO[L].def);
- const o={code,nm,L,t,tan,co:pr.co,pr,S,mx,ok:u!=null,tanC:tanDi(r,n,C),C,M};
+ const o={code,nm,L,t,tan,co:pr.co,pr,S,mx,ok:u!=null,tanC:tanDi(r,n,C),C,M,why};
  if(u==null)return o;
  const comm=u*M/100,net=C-sp-comm,prE=pre*M/100,raE=RAP[t]*M/100;
- return Object.assign(o,{u,comm,net,te:tq(u),prE,raE,m:comm+prE+raE})}
+ return Object.assign(o,{u,comm,net,te:tq(u),prE,raE,m:comm+prE+raE,by,R20:rinnovo?r20(a,M,net,comm,C):null})}
 function preventivo(D,a){const {p,r,n,eta,anz,spa,overOk,old}=a;a.M=r*n;
  const pr=premi(D,p,eta,anz,n,a.M,spa),all=pr.filter(x=>!x.ko).sort((x,y)=>x.tot-y.tot),okP=all.filter(x=>!EXC.has(x.k)),res=[];
  if(!okP.length)return{pr,res,ok:[],all};
@@ -197,11 +207,12 @@ function preventivo(D,a){const {p,r,n,eta,anz,spa,overOk,old}=a;a.M=r*n;
  return{pr,res,ok,b,conf,all}}
 function rigaNet(a,r,n,L,t,nm,num,tan,P){const M=r*n,C=pv(r,n,tan/1200)-P.tot,S=soglia(a.p,C,a.eta,n),lim=S.v-a.ris-0.002,sp=SP(C),mx=MAX[t][a.rinnovo?1:0],comm=C-sp-a.T,u=comm/M*100;
  const code=t==='top72'?L+'72':L+num,pre=(PREMIO[L][t==='top72'?'top':t]??PREMIO[L].def);
- const o={code,nm,L,t,tan,co:P.co,pr:P,S,mx,tanC:tanDi(r,n,C),C,r,n,M,ok:false};
+ const o={code,nm,L,t,tan,co:P.co,pr:P,S,mx,tanC:tanDi(r,n,C),C,r,n,M,ok:false,why:'oltre la soglia'};
  if(comm<0||u>mx+1e-9)return o;
  const te=taeg(r,n,a.T);if(te>lim)return o;
+ const Rz=a.rinnovo?r20(a,M,a.T,comm,C):null;if(Rz&&!Rz.ok){o.why='regola 20% rinnovo non rispettata';return o}
  const prE=pre*M/100,raE=RAP[t]*M/100;
- return Object.assign(o,{ok:true,u,comm,net:a.T,te,prE,raE,m:comm+prE+raE})}
+ return Object.assign(o,{ok:true,u,comm,net:a.T,te,prE,raE,m:comm+prE+raE,R20:Rz})}
 function bestR(a,n,L,t,nm,num,tan,k){
  const P=r=>premi(D,a.p,a.eta,a.anz,n,r*n,a.spa).find(x=>!x.ko&&x.k===k);
  const ev=r=>{const q=P(r);return q?rigaNet(a,r,n,L,t,nm,num,tan,q):null};
@@ -219,7 +230,7 @@ function perNetto(a){const TAN=a.old?D.tanOld:D.tan,out=[];
    if(!a.overOk&&t.startsWith('ov'))continue;let tan;
    if(t==='top72'){if(a.old||n!==72||!P72[a.p])continue;tan=(D.tan72[P72[a.p]]||{})[L]}else tan=TAN[a.p][L][IDX[t]];
    if(tan==null)continue;const x=bestR(a,n,L,t,nm,num,tan,pc.k);if(x&&(!best||x.m>best.m))best=x}
-  out.push(best||{n,none:'netto non raggiungibile entro il quinto restando sotto la soglia'})}
+  out.push(best||{n,none:'netto non raggiungibile entro il quinto restando sotto la soglia'+(a.rinnovo?' e nella regola del 20% sui rinnovi':'')})}
  return out.sort((x,y)=>(x.none?1:0)-(y.none?1:0)||(y.m||0)-(x.m||0))}
 
 
@@ -237,31 +248,32 @@ const exNote=()=>EXC.size?' Compagnie escluse per rating: '+[...EXC].map(esc).jo
 function cmpHtml(list,bk){return list.map(x=>{const P=x.pr||x,k=P.k||P.co,on=!EXC.has(k);let tail;
  if(!on)tail=`<td colspan="3" class="ko">esclusa: rating non fattibile</td>`;
  else if(x.ok)tail=`<td>${pf(x.tanC,3)}</td><td>${pf(x.u)}</td><td>${eur(x.net)}</td>`;
- else if(x.tanC!=null)tail=`<td>${pf(x.tanC,3)}</td><td colspan="2" class="ko">oltre la soglia</td>`;
+ else if(x.tanC!=null)tail=`<td>${pf(x.tanC,3)}</td><td colspan="2" class="ko">${esc(/20%/.test(x.why||'')?'regola 20% rinnovo':'oltre la soglia')}</td>`;
  else tail=`<td colspan="3"></td>`;
  return `<tr class="${on&&bk&&k===bk?'best':''}${on?'':' off'}"><td><label class="fk">${ck(k,on)}<b>${esc(P.co)}</b></label></td><td>${eur(P.vita)}</td><td>${eur(P.imp)}</td><td>${eur(P.tot)}</td>${tail}</tr>`}).join('')}
 function prosp(){}
+function r20Txt(R){if(!R)return'';return ` Regola rinnovo: netto ${eur(R.res+R.est)} − estinzione ${eur(R.est)} = <b>${eur(R.res)}</b> al cliente, minimo ${eur(R.min)} (20% dei costi finanziari di ${eur(R.cf)}).`}
 
 
 function calc(){const net=modo==='net',p=D.prod[$('prod').value][0];
  $('lrata').hidden=net;$('ldur').hidden=net;$('lnet').hidden=!net;$('lq').hidden=!net;
  ['altH','altW'].forEach(i=>$(i).hidden=net);['durH','durW'].forEach(i=>$(i).hidden=!net);
- $('lanz').hidden=PENS.includes(p);$('lspa').hidden=!SPA.includes(p);
+ $('lanz').hidden=PENS.includes(p);$('lspa').hidden=!SPA.includes(p);$('lest').hidden=!rinnovo;
  net?calcNet():calcStd()}
 function calcNet(){
  const p=D.prod[$('prod').value][0],pens=PENS.includes(p);
- const a={p,T:+$('nett').value||0,Q:+$('quinto').value||0,eta:$('eta').value===''?null:+$('eta').value,anz:$('anz').value===''?null:+$('anz').value,spa:$('spa').value==='1',ris:+$('ris').value||0,overOk:$('over').value==='1',old:$('lis').value==='1',rinnovo};
+ const a={p,T:+$('nett').value||0,Q:+$('quinto').value||0,eta:$('eta').value===''?null:+$('eta').value,anz:$('anz').value===''?null:+$('anz').value,spa:$('spa').value==='1',ris:+$('ris').value||0,overOk:$('over').value==='1',old:$('lis').value==='1',rinnovo,est:rinnovo?Math.max(0,+$('est').value||0):0};
  if(a.eta==null||(!pens&&a.anz==null))return no('Dati mancanti','Servono età'+(pens?'':' e anzianità di servizio')+' per calcolare il premio assicurativo.');
  if(a.T<=0||a.Q<=0)return no('Dati mancanti','Inserisci il netto da erogare e il quinto massimo utilizzabile.');
  const lists=DUR.map(n=>premi(D,p,a.eta,a.anz,n,a.Q*n,a.spa)),keys=[...new Set(lists.flat().filter(x=>!x.ko).map(x=>x.k))];
  if(!keys.length)return no('Nessuna compagnia disponibile','Per questa età nessuna compagnia con tariffa copre la pratica, a nessuna durata.');
  if(keys.every(k=>EXC.has(k))){no('Tutte le compagnie escluse','Hai tolto la spunta a tutte le compagnie. Rimetti la spunta ad almeno una compagnia fattibile per il rating del cliente.');const L0=lists.find(l=>l.some(x=>!x.ko));$('cmp').tBodies[0].innerHTML=cmpHtml(L0.filter(x=>!x.ko),null);return}
  const R=perNetto(a),b=R.find(x=>!x.none);
- if(!b){no('Nessuna combinazione possibile',`Con un quinto massimo di ${eur(a.Q)} nessuna durata permette di erogare ${eur(a.T)} al cliente restando sotto la soglia. Prova un netto più basso o verifica il quinto.`);$('durt').tBodies[0].innerHTML=R.map(x=>`<tr><td>${x.n} mesi</td><td colspan="7" class="ko">${esc(x.none)}</td></tr>`).join('');return}
+ if(!b){no('Nessuna combinazione possibile',`Con un quinto massimo di ${eur(a.Q)} nessuna durata permette di erogare ${eur(a.T)} al cliente restando sotto la soglia${a.rinnovo?' e lasciando al cliente, tolta l\'estinzione di '+eur(a.est)+', almeno il 20% dei costi finanziari':''}. Prova un netto più basso o verifica il quinto${a.rinnovo?' e l\'importo di estinzione':''}.`);$('durt').tBodies[0].innerHTML=R.map(x=>`<tr><td>${x.n} mesi</td><td colspan="7" class="ko">${esc(x.none)}</td></tr>`).join('');return}
  $('ver').className='ver';
  $('ver').innerHTML=`<div class="k">Proposta · tabella ${b.code} ${esc(b.nm)} linea ${b.L} · compagnia ${esc(b.co)}</div><div class="big" style="font-size:clamp(28px,3.6vw,44px);white-space:nowrap">${eur(b.r)} × ${b.n} mesi</div>
  <div class="row"><span>Provvigione<b>${eur(b.comm)}</b></span><span>Netto al cliente<b>${eur(b.net)}</b></span><span>TAN cliente<b>${pf(b.tanC,3)}</b></span><span>TAEG<b>${pf(b.te,3)}</b></span></div>
- <p>Rata entro il quinto massimo di ${eur(a.Q)}. Provvigione ${pf(b.u)} del montante (massimo della tabella ${pf(b.mx)}). Soglia ${pf(b.S.v,4)} (${esc(b.S.t)})${a.ris?', riserva '+pf(a.ris):''}.${exNote()}</p>`;
+ <p>Rata entro il quinto massimo di ${eur(a.Q)}. Provvigione ${pf(b.u)} del montante (massimo della tabella ${pf(b.mx)}). Soglia ${pf(b.S.v,4)} (${esc(b.S.t)})${a.ris?', riserva '+pf(a.ris):''}.${r20Txt(b.R20)}${exNote()}</p>`;
  prosp(b,b.r,b.n,b.M);LAST={b,r:b.r,n:b.n,M:b.M,a};$('stampa').disabled=false;
  const lst=premi(D,p,a.eta,a.anz,b.n,b.M,a.spa),koRows=lst.filter(x=>x.ko).map(x=>`<tr><td><b>${esc(x.co)}</b></td><td colspan="6" class="ko">${esc(x.ko)}</td></tr>`).join('');
  const conf=lst.filter(x=>!x.ko).sort((x,y)=>x.tot-y.tot).map(P=>rigaNet(a,b.r,b.n,b.L,b.t,b.nm,b.code.slice(1),b.tan,P));
@@ -271,24 +283,24 @@ function calcNet(){
 function calcStd(){
  const p=D.prod[$('prod').value][0],pens=PENS.includes(p);
  $('lanz').hidden=pens;$('lspa').hidden=!SPA.includes(p);
- const a={p,r:+$('rata').value||0,n:+$('dur').value,eta:$('eta').value===''?null:+$('eta').value,anz:$('anz').value===''?null:+$('anz').value,spa:$('spa').value==='1',ris:+$('ris').value||0,overOk:$('over').value==='1',old:$('lis').value==='1',rinnovo};
+ const a={p,r:+$('rata').value||0,n:+$('dur').value,eta:$('eta').value===''?null:+$('eta').value,anz:$('anz').value===''?null:+$('anz').value,spa:$('spa').value==='1',ris:+$('ris').value||0,overOk:$('over').value==='1',old:$('lis').value==='1',rinnovo,est:rinnovo?Math.max(0,+$('est').value||0):0};
  if(a.eta==null||(!pens&&a.anz==null))return no('Dati mancanti','Servono età'+(pens?'':' e anzianità di servizio')+' per calcolare il premio assicurativo.');
  if(a.r<=0)return no('Dati mancanti','Inserisci la rata.');
  const q=preventivo(D,a),b=q.b,M=a.M,ko=q.pr.filter(x=>x.ko);
  const koRows=ko.map(x=>`<tr><td><b>${esc(x.co)}</b></td><td colspan="6" class="ko">${esc(x.ko)}</td></tr>`).join('');
  if(!q.pr.some(x=>!x.ko)){no('Nessuna compagnia disponibile','Per questa età e durata nessuna compagnia con tariffa copre la pratica.');$('cmp').tBodies[0].innerHTML=koRows;return}
  if(!q.all.some(x=>!EXC.has(x.k))){no('Tutte le compagnie escluse','Hai tolto la spunta a tutte le compagnie con tariffa. Rimetti la spunta ad almeno una compagnia fattibile per il rating del cliente.');$('cmp').tBodies[0].innerHTML=cmpHtml(q.all,null)+koRows;return}
- if(!b){no('Nessuna tabella possibile','Con questa rata e durata nessuna tabella resta sotto la soglia, nemmeno senza provvigione.');return}
+ if(!b){const r20ko=a.rinnovo&&q.res.some(x=>/20%/.test(x.why||''));no('Nessuna tabella possibile',r20ko?`Con questa rata e durata nessuna tabella resta sotto la soglia lasciando al cliente, tolta l'estinzione di ${eur(a.est)}, almeno il 20% dei costi finanziari, nemmeno senza provvigione. Verifica l'importo di estinzione o prova una rata o una durata diverse.`:'Con questa rata e durata nessuna tabella resta sotto la soglia, nemmeno senza provvigione.');return}
  $('ver').className='ver';
  $('ver').innerHTML=`<div class="k">Tabella da usare · ${esc(b.nm)} linea ${b.L} · compagnia ${esc(b.co)}</div><div class="big">${b.code}</div>
  <div class="row"><span>Provvigione<b>${eur(b.comm)}</b></span><span>Netto al cliente<b>${eur(b.net)}</b></span><span>TAN cliente<b>${pf(b.tanC,3)}</b></span><span>TAEG<b>${pf(b.te,3)}</b></span></div>
- <p>Provvigione ${pf(b.u)} del montante${b.u<b.mx?', ridotta per restare sotto la soglia':', al massimo della tabella'}. Soglia ${pf(b.S.v,4)} (${esc(b.S.t)})${a.ris?', riserva '+pf(a.ris):''}.${exNote()}</p>`;
+ <p>Provvigione ${pf(b.u)} del montante${b.by==='r20'?', ridotta per la regola del 20% sui rinnovi':b.u<b.mx?', ridotta per restare sotto la soglia':', al massimo della tabella'}. Soglia ${pf(b.S.v,4)} (${esc(b.S.t)})${a.ris?', riserva '+pf(a.ris):''}.${r20Txt(b.R20)}${exNote()}</p>`;
  prosp(b,a.r,a.n,M);LAST={b,r:a.r,n:a.n,M,a};$('stampa').disabled=false;
  $('cmp').tBodies[0].innerHTML=cmpHtml(q.conf,b.pr.k)+koRows;
- $('alt').tBodies[0].innerHTML=q.ok.slice(0,12).map(x=>`<tr class="${x===b?'best':''}"><td><b>${x.code}</b> ${esc(x.nm)}</td><td>${esc(x.co)}</td><td>${pf(x.tan,3)}</td><td>${pf(x.tanC,3)}</td><td>${pf(x.u)}</td><td>${eur(x.comm)}</td><td>${eur(x.net)}</td><td>${pf(x.te,3)}</td></tr>`).join('')+q.res.filter(x=>!x.ok).slice(0,4).map(x=>`<tr><td><b>${x.code}</b> ${esc(x.nm)}</td><td>${esc(x.co)}</td><td>${pf(x.tan,3)}</td><td>${pf(x.tanC,3)}</td><td colspan="4" class="ko">oltre la soglia anche senza provvigione</td></tr>`).join('');
+ $('alt').tBodies[0].innerHTML=q.ok.slice(0,12).map(x=>`<tr class="${x===b?'best':''}"><td><b>${x.code}</b> ${esc(x.nm)}</td><td>${esc(x.co)}</td><td>${pf(x.tan,3)}</td><td>${pf(x.tanC,3)}</td><td>${pf(x.u)}</td><td>${eur(x.comm)}</td><td>${eur(x.net)}</td><td>${pf(x.te,3)}</td></tr>`).join('')+q.res.filter(x=>!x.ok).slice(0,4).map(x=>`<tr><td><b>${x.code}</b> ${esc(x.nm)}</td><td>${esc(x.co)}</td><td>${pf(x.tan,3)}</td><td>${pf(x.tanC,3)}</td><td colspan="4" class="ko">${esc(x.why)}</td></tr>`).join('');
 }
 
-['prod','rata','dur','eta','anz','spa','ris','over','lis','nett','quinto'].forEach(i=>$(i).addEventListener('input',calc));
+['prod','rata','dur','eta','anz','spa','ris','over','lis','nett','quinto','est'].forEach(i=>$(i).addEventListener('input',calc));
 $('cmp').addEventListener('change',e=>{const c=e.target.closest('.fl');if(!c)return;c.checked?EXC.delete(c.dataset.k):EXC.add(c.dataset.k);calc()});
 $('stampa').addEventListener('click',()=>{if(!LAST)return;const {b,r,n,M,a}=LAST,pens=PENS.includes(a.p),ps=$('prod');
  const row=(k,v)=>`<tr><td>${k}</td><td>${v}</td></tr>`,rif=$('rif').value.trim(),oggi=new Date().toLocaleDateString('it-IT');
@@ -298,6 +310,7 @@ $('stampa').addEventListener('click',()=>{if(!LAST)return;const {b,r,n,M,a}=LAST
   row('Compagnia assicurativa',esc(b.co)),row('Premio vita',eur(b.pr.vita)),row('Premio impiego',eur(b.pr.imp)),row('Premio assicurativo totale',eur(b.pr.tot)),
   row('Capitale finanziato',eur(b.C)),row('Istruttoria e imposta sostitutiva',eur(SP(b.C))),row('Provvigione',eur(b.comm)+' ('+pf(b.u)+' del montante)'),
   row('Netto al cliente',eur(b.net)),row('TAN cliente',pf(b.tanC,3)),row('TAEG',pf(b.te,3)),row('Soglia applicata',pf(b.S.v,4)+' ('+esc(b.S.t)+')')];
+ if(b.R20)fin.push(row('Importo stimato di estinzione',eur(b.R20.est)),row('Liquido al cliente (netto − estinzione)',eur(b.R20.res)),row('Costi finanziari',eur(b.R20.cf)),row('Verifica rinnovo: minimo 20% dei costi finanziari',eur(b.R20.min)+' · rispettata'));
  const ex=EXC.size?`<p class="ps-sub">Compagnie escluse per rating: ${[...EXC].map(esc).join(', ')}.</p>`:'';
  $('printSheet').innerHTML=`<h1>Preventivo cessione del quinto Cofidis</h1><p class="ps-sub">Data ${oggi}${rif?' · Rif. '+esc(rif):''}</p>${ex}<h2>Cliente</h2><table>${cli.join('')}</table><h2>Finanziamento</h2><table>${fin.join('')}</table><p class="ps-foot">Preventivo indicativo elaborato con il preventivatore Aessefin Prestiti 24/7 sulle tabelle e tariffe in vigore alla data indicata. Non costituisce offerta vincolante: fanno fede la delibera e la documentazione contrattuale Cofidis (SECCI).</p>`;
  const t=document.title;document.title='Preventivo CQ'+(rif?' - '+rif.replace(/[\\/:*?"<>|]/g,''):'')+' - '+oggi.replace(/\//g,'-');window.print();setTimeout(()=>{document.title=t},500)});
