@@ -112,6 +112,7 @@ body.chat-on #chatBtn{display:none}
 <label>Età del cliente (anni compiuti)<input id="eta" type="number" inputmode="numeric" min="18" max="90" step="1" value="62"></label>
 <label id="lanz">Anzianità di servizio (anni compiuti)<input id="anz" type="number" inputmode="numeric" min="0" max="45" step="1" value="21"></label>
 <label id="lspa">Datore di lavoro<select id="spa"><option value="0">Non S.p.A.</option><option value="1">S.p.A.</option></select></label>
+<label id="lcar" hidden>Amministrazione<select id="carab"><option value="0">Statale NoiPA – convenzione (soglia −8 punti)</option><option value="1">Arma dei Carabinieri – soglia d'usura CQ</option></select><span class="hint">Deleghe statali: convenzione unica MEF NoiPA, TAEG entro la soglia «Altri finanziamenti» meno 8 punti</span></label>
 <label>Tipo pratica<div class="seg" role="group"><button type="button" id="nuova" aria-pressed="true">Nuova</button><button type="button" id="rinn" aria-pressed="false">Rinnovo</button></div></label>
 <label id="lest" hidden>Importo stimato di estinzione (€)<input id="est" type="number" inputmode="decimal" min="0" step="100" value="0"><span class="hint">Debito residuo da estinguere. Al cliente deve restare almeno il 20% dei costi finanziari</span></label>
 </form>
@@ -165,7 +166,12 @@ const pv=(r,n,i)=>i===0?r*n:r*(1-Math.pow(1+i,-n))/i;
 function taeg(r,n,net){let lo=0,hi=1;for(let k=0;k<80;k++){const m=(lo+hi)/2,j=Math.pow(1+m,1/12)-1;if(pv(r,n,j)>net)lo=m;else hi=m}return lo*100}
 function tanDi(r,n,C){let lo=0,hi=60;for(let k=0;k<80;k++){const m=(lo+hi)/2;if(pv(r,n,m/1200)>C)lo=m;else hi=m}return lo}
 function soglia(p,C,eta,n){const r=soglia0(p,C,eta,n);return{v:Math.floor(r.v*100+1e-9)/100,t:r.t}}
-function soglia0(p,C,eta,n){const big=C>15000?1:0;if(PENS.includes(p)){const e=Math.floor(eta+n/12);for(const s of INPS)if(e<=s[0])return{v:s[1+big],t:`convenzione INPS, ${e} anni a fine piano`};}return{v:USURA[big],t:'soglia d\'usura CQ'}}
+// Convenzione unica MEF NoiPA per le deleghe statali (PDF Cofidis Convenzioni ATC 20.11.2026):
+// TAEG entro la soglia d'usura «Altri finanziamenti» meno 8 punti. Non vale per le CQS statali
+// né per le deleghe dei Carabinieri (decisione di Antonio Clemente, 02/12/2026).
+// ALTRI = soglia Banca d'Italia «Altri finanziamenti», 4° trimestre 2026: aggiornare ogni trimestre.
+const ALTRI=22.0125,NOIPA_PUNTI=8,CARAB=()=>{const e=document.getElementById('carab');return!!e&&e.value==='1'};
+function soglia0(p,C,eta,n){if(p==='pd stato'&&!CARAB())return{v:ALTRI-NOIPA_PUNTI,t:'convenzione NoiPA deleghe statali: soglia Altri finanziamenti '+String(ALTRI).replace('.',',')+' − 8 punti'};const big=C>15000?1:0;if(PENS.includes(p)){const e=Math.floor(eta+n/12);for(const s of INPS)if(e<=s[0])return{v:s[1+big],t:`convenzione INPS, ${e} anni a fine piano`};}return{v:USURA[big],t:'soglia d\'usura CQ'}}
 function look(D,tab,key,di,clamp){const T=D.T[tab],ks=Object.keys(T).map(Number),mn=Math.min(...ks),mx=Math.max(...ks);let k=key;if(k<mn)k=mn;if(k>mx){if(!clamp)return null;k=mx}return (T[k]||[])[di]??null}
 function premi(D,p,eta,anz,n,M,spa){const di=DUR.indexOf(n),out=[];
  for(const [co,vt,ct,dir,cond,dc] of CFG[p]){
@@ -258,7 +264,7 @@ function r20Txt(R){if(!R)return'';return ` Regola rinnovo: netto ${eur(R.res+R.e
 function calc(){const net=modo==='net',p=D.prod[$('prod').value][0];
  $('lrata').hidden=net;$('ldur').hidden=net;$('lnet').hidden=!net;$('lq').hidden=!net;
  ['altH','altW'].forEach(i=>$(i).hidden=net);['durH','durW'].forEach(i=>$(i).hidden=!net);
- $('lanz').hidden=PENS.includes(p);$('lspa').hidden=!SPA.includes(p);$('lest').hidden=!rinnovo;
+ $('lanz').hidden=PENS.includes(p);$('lspa').hidden=!SPA.includes(p);$('lcar').hidden=p!=='pd stato';$('lest').hidden=!rinnovo;
  net?calcNet():calcStd()}
 function calcNet(){
  const p=D.prod[$('prod').value][0],pens=PENS.includes(p);
@@ -282,7 +288,7 @@ function calcNet(){
 }
 function calcStd(){
  const p=D.prod[$('prod').value][0],pens=PENS.includes(p);
- $('lanz').hidden=pens;$('lspa').hidden=!SPA.includes(p);
+ $('lanz').hidden=pens;$('lspa').hidden=!SPA.includes(p);$('lcar').hidden=p!=='pd stato';
  const a={p,r:+$('rata').value||0,n:+$('dur').value,eta:$('eta').value===''?null:+$('eta').value,anz:$('anz').value===''?null:+$('anz').value,spa:$('spa').value==='1',ris:+$('ris').value||0,overOk:$('over').value==='1',old:$('lis').value==='1',rinnovo,est:rinnovo?Math.max(0,+$('est').value||0):0};
  if(a.eta==null||(!pens&&a.anz==null))return no('Dati mancanti','Servono età'+(pens?'':' e anzianità di servizio')+' per calcolare il premio assicurativo.');
  if(a.r<=0)return no('Dati mancanti','Inserisci la rata.');
@@ -300,7 +306,7 @@ function calcStd(){
  $('alt').tBodies[0].innerHTML=q.ok.slice(0,12).map(x=>`<tr class="${x===b?'best':''}"><td><b>${x.code}</b> ${esc(x.nm)}</td><td>${esc(x.co)}</td><td>${pf(x.tan,3)}</td><td>${pf(x.tanC,3)}</td><td>${pf(x.u)}</td><td>${eur(x.comm)}</td><td>${eur(x.net)}</td><td>${pf(x.te,3)}</td></tr>`).join('')+q.res.filter(x=>!x.ok).slice(0,4).map(x=>`<tr><td><b>${x.code}</b> ${esc(x.nm)}</td><td>${esc(x.co)}</td><td>${pf(x.tan,3)}</td><td>${pf(x.tanC,3)}</td><td colspan="4" class="ko">${esc(x.why)}</td></tr>`).join('');
 }
 
-['prod','rata','dur','eta','anz','spa','ris','over','lis','nett','quinto','est'].forEach(i=>$(i).addEventListener('input',calc));
+['prod','rata','dur','eta','anz','spa','ris','over','lis','nett','quinto','est','carab'].forEach(i=>$(i).addEventListener('input',calc));
 $('cmp').addEventListener('change',e=>{const c=e.target.closest('.fl');if(!c)return;c.checked?EXC.delete(c.dataset.k):EXC.add(c.dataset.k);calc()});
 $('stampa').addEventListener('click',()=>{if(!LAST)return;const {b,r,n,M,a}=LAST,pens=PENS.includes(a.p),ps=$('prod');
  const row=(k,v)=>`<tr><td>${k}</td><td>${v}</td></tr>`,rif=$('rif').value.trim(),oggi=new Date().toLocaleDateString('it-IT');
