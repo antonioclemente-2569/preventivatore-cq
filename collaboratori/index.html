@@ -164,7 +164,7 @@ const pv=(r,n,i)=>i===0?r*n:r*(1-Math.pow(1+i,-n))/i;
 function taeg(r,n,net){let lo=0,hi=1;for(let k=0;k<80;k++){const m=(lo+hi)/2,j=Math.pow(1+m,1/12)-1;if(pv(r,n,j)>net)lo=m;else hi=m}return lo*100}
 function tanDi(r,n,C){let lo=0,hi=60;for(let k=0;k<80;k++){const m=(lo+hi)/2;if(pv(r,n,m/1200)>C)lo=m;else hi=m}return lo}
 function soglia(p,C,eta,n){const r=soglia0(p,C,eta,n);return{v:Math.floor(r.v*100+1e-9)/100,t:r.t}}
-function soglia0(p,C,eta,n){const big=C>15000?1:0;if(PENS.includes(p)){const e=Math.floor(eta+n/12);for(const s of INPS)if(e<=s[0])return{v:s[1+big],t:`convenzione INPS, ${e} anni a fine piano`};const z=INPS[INPS.length-1];return{v:z[1+big],t:`convenzione INPS, ${e} anni a fine piano: applicata l'ultima fascia (fino a ${z[0]} anni)`};}return{v:USURA[big],t:'soglia d\'usura CQ'}}
+function soglia0(p,C,eta,n){const big=C>15000?1:0;if(PENS.includes(p)){const e=Math.floor(eta+n/12);for(const s of INPS)if(e<=s[0])return{v:s[1+big],t:`convenzione INPS, ${e} anni a fine piano`};}return{v:USURA[big],t:'soglia d\'usura CQ'}}
 function look(D,tab,key,di,clamp){const T=D.T[tab],ks=Object.keys(T).map(Number),mn=Math.min(...ks),mx=Math.max(...ks);let k=key;if(k<mn)k=mn;if(k>mx){if(!clamp)return null;k=mx}return (T[k]||[])[di]??null}
 function premi(D,p,eta,anz,n,M,spa){const di=DUR.indexOf(n),out=[];
  for(const [co,vt,ct,dir,cond,dc] of CFG[p]){
