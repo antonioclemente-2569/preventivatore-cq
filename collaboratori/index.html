@@ -171,7 +171,10 @@ function soglia(p,C,eta,n){const r=soglia0(p,C,eta,n);return{v:Math.floor(r.v*10
 // né per le deleghe dei Carabinieri (decisione di Antonio Clemente, 02/12/2026).
 // ALTRI = soglia Banca d'Italia «Altri finanziamenti», 4° trimestre 2026: aggiornare ogni trimestre.
 const ALTRI=22.0125,NOIPA_PUNTI=8,CARAB=()=>{const e=document.getElementById('carab');return!!e&&e.value==='1'};
-function soglia0(p,C,eta,n){if(p==='pd stato'&&!CARAB())return{v:ALTRI-NOIPA_PUNTI,t:'convenzione NoiPA deleghe statali: soglia Altri finanziamenti '+String(ALTRI).replace('.',',')+' − 8 punti'};const big=C>15000?1:0;if(PENS.includes(p)){const e=Math.floor(eta+n/12);for(const s of INPS)if(e<=s[0])return{v:s[1+big],t:`convenzione INPS, ${e} anni a fine piano`};}return{v:USURA[big],t:'soglia d\'usura CQ'}}
+// Deleghe private e parapubbliche: soglia d'usura «Altri finanziamenti», unica classe di importo, come FEEVO
+// (segnalazione Gianluca Alfonsi, approvata da Antonio Clemente il 03/12/2026). Le deleghe dei Carabinieri restano alla soglia CQ.
+const DELEGHE_ALTRI=['pd privato','PD PARAP','pd parap gold'];
+function soglia0(p,C,eta,n){if(p==='pd stato'&&!CARAB())return{v:ALTRI-NOIPA_PUNTI,t:'convenzione NoiPA deleghe statali: soglia Altri finanziamenti '+String(ALTRI).replace('.',',')+' − 8 punti'};if(DELEGHE_ALTRI.includes(p))return{v:ALTRI,t:'soglia d\'usura Altri finanziamenti (deleghe)'};const big=C>15000?1:0;if(PENS.includes(p)){const e=Math.floor(eta+n/12);for(const s of INPS)if(e<=s[0])return{v:s[1+big],t:`convenzione INPS, ${e} anni a fine piano`};}return{v:USURA[big],t:'soglia d\'usura CQ'}}
 function look(D,tab,key,di,clamp){const T=D.T[tab],ks=Object.keys(T).map(Number),mn=Math.min(...ks),mx=Math.max(...ks);let k=key;if(k<mn)k=mn;if(k>mx){if(!clamp)return null;k=mx}return (T[k]||[])[di]??null}
 function premi(D,p,eta,anz,n,M,spa){const di=DUR.indexOf(n),out=[];
  for(const [co,vt,ct,dir,cond,dc] of CFG[p]){
